@@ -1,0 +1,73 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Demo project: any signed-in client can read/write insight collections.
+    // Keep field presence checks light so batch flushes are not rejected.
+    function hasEventCore(data) {
+      return data.keys().hasAll([
+          'event_id',
+          'event_name',
+          'user_id',
+          'session_id',
+          'event_time',
+          'is_demo_data',
+          'schema_version'
+        ])
+        && data.event_id is string
+        && data.event_name is string
+        && data.user_id is string
+        && data.session_id is string
+        && data.event_time is timestamp
+        && data.is_demo_data is bool
+        && data.schema_version is int;
+    }
+
+    function hasSessionCore(data) {
+      return data.keys().hasAll([
+          'session_id',
+          'user_id',
+          'started_at',
+          'ended_at',
+          'event_count',
+          'is_demo_data',
+          'schema_version'
+        ])
+        && data.session_id is string
+        && data.user_id is string
+        && data.started_at is timestamp
+        && data.ended_at is timestamp
+        && data.event_count is int
+        && data.is_demo_data is bool
+        && data.schema_version is int;
+    }
+
+    match /analytics_logs/{eventId} {
+      allow read: if signedIn();
+
+      allow create, update: if signedIn()
+        && hasEventCore(request.resource.data)
+        && request.resource.data.event_id == eventId;
+
+      allow delete: if signedIn();
+    }
+
+    match /analytics_sessions/{sessionId} {
+      allow read: if signedIn();
+
+      allow create, update: if signedIn()
+        && hasSessionCore(request.resource.data)
+        && request.resource.data.session_id == sessionId;
+
+      allow delete: if signedIn();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
